@@ -7,13 +7,15 @@ import java.util.List;
 public class TimeDepositCalculator {
     public void updateBalance(List<TimeDeposit> xs) {
         for (TimeDeposit deposit : xs) {
-            double annualRate = InterestPlanPolicy.annualRateFor(
-                    deposit.getPlanType(), deposit.getDays());
-            double interest = deposit.getBalance() * annualRate / 12;
-            double roundedInterest = new BigDecimal(interest)
-                    .setScale(2, RoundingMode.HALF_UP)
-                    .doubleValue();
-            deposit.setBalance(deposit.getBalance() + roundedInterest);
+            BigDecimal roundedInterest = calculateRoundedInterest(
+                    deposit.getBalance(), deposit.getPlanType(), deposit.getDays());
+            deposit.setBalance(deposit.getBalance() + roundedInterest.doubleValue());
         }
+    }
+
+    public BigDecimal calculateRoundedInterest(double balance, String planType, int days) {
+        double annualRate = InterestPlanPolicy.annualRateFor(planType, days);
+        double interest = balance * annualRate / 12;
+        return new BigDecimal(interest).setScale(2, RoundingMode.HALF_UP);
     }
 }

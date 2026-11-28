@@ -1,6 +1,5 @@
 package org.ikigaidigital.application;
 
-import org.ikigaidigital.TimeDeposit;
 import org.ikigaidigital.TimeDepositCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +26,14 @@ public class TimeDepositService {
 
     @Transactional
     public void updateAllBalances() {
-        List<TimeDeposit> deposits = persistence.findAllForUpdate();
-        calculator.updateBalance(deposits);
-        persistence.updateBalances(deposits);
+        List<TimeDepositBalance> deposits = persistence.findAllForUpdate();
+        List<TimeDepositBalance> updatedBalances = deposits.stream()
+                .map(deposit -> deposit.withBalance(deposit.balance().add(
+                        calculator.calculateRoundedInterest(
+                                deposit.balance().doubleValue(),
+                                deposit.planType(),
+                                deposit.days()))))
+                .toList();
+        persistence.updateBalances(updatedBalances);
     }
 }

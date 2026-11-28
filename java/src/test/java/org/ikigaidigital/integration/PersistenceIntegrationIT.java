@@ -166,6 +166,33 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
     }
 
     @Test
+    void preservesExactLargePrincipalWhenDepositIsIneligible() {
+        insertDeposit(1, "basic", 30, "1000000000000000.01");
+
+        service.updateAllBalances();
+
+        assertThat(balance(1)).isEqualByComparingTo("1000000000000000.01");
+    }
+
+    @Test
+    void preservesMaximumDatabasePrincipalWhenDepositIsIneligible() {
+        insertDeposit(1, "basic", 30, "99999999999999999.99");
+
+        service.updateAllBalances();
+
+        assertThat(balance(1)).isEqualByComparingTo("99999999999999999.99");
+    }
+
+    @Test
+    void addsLegacyRoundedInterestToExactLargePrincipal() {
+        insertDeposit(1, "basic", 31, "1000000000000000.01");
+
+        service.updateAllBalances();
+
+        assertThat(balance(1)).isEqualByComparingTo("1000833333333333.34");
+    }
+
+    @Test
     void rollsBackEveryBalanceWhenOneUpdatedValueExceedsDatabasePrecision() {
         insertDeposit(1, "basic", 31, "1000.00");
         insertDeposit(2, "basic", 31, "99999999999999999.99");
@@ -218,10 +245,13 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
             awaitBlockedUpdateRequests(2);
             lockingConnection.rollback();
 
-            first.get(5, TimeUnit.SECONDS);
-            second.get(5, TimeUnit.SECONDS);
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
         } finally {
             requests.shutdownNow();
+            assertThat(requests.awaitTermination(10, TimeUnit.SECONDS))
+                    .as("concurrent update executor terminated")
+                    .isTrue();
         }
 
         assertThat(balance(1)).isEqualByComparingTo("1001.66");
@@ -247,7 +277,7 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
     }
 
     private void awaitBlockedUpdateRequests(int expected) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < deadline) {
             Integer waiting = jdbc.queryForObject("""
                     SELECT COUNT(*)

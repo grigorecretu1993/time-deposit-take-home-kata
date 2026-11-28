@@ -1,3 +1,5 @@
+BEGIN;
+
 DELETE FROM withdrawals WHERE time_deposit_id BETWEEN 1 AND 6;
 
 INSERT INTO time_deposits (id, plan_type, days, balance) VALUES
@@ -15,7 +17,6 @@ ON CONFLICT (id) DO UPDATE SET
 INSERT INTO withdrawals (id, time_deposit_id, amount, date) VALUES
     (1, 1, 100.00, DATE '2026-11-01'),
     (2, 1, 25.50, DATE '2026-11-15')
-ON CONFLICT (id) DO UPDATE SET
-    time_deposit_id = EXCLUDED.time_deposit_id,
-    amount = EXCLUDED.amount,
-    date = EXCLUDED.date;
+ON CONFLICT (id) DO NOTHING;
+
+COMMIT;

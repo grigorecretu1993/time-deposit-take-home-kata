@@ -27,7 +27,7 @@ docker compose exec -T postgres psql -U time_deposits -d time_deposits \
   < java/src/main/resources/db/demo/demo-data.sql
 ```
 
-The explicit demo script resets only IDs 1–6 and their demo withdrawals, so rerun it before repeating the walkthrough. Production startup never inserts business data, and demo rows never enter Flyway's schema history. Open [Swagger UI](http://localhost:8080/swagger-ui.html) to invoke both operations, or retrieve the generated contract from [OpenAPI JSON](http://localhost:8080/v3/api-docs).
+The explicit demo script is only for the disposable local database created by this Compose file: it resets deposit IDs 1–6 and their withdrawals. Withdrawal ID conflicts outside those demo deposits are left untouched. Do not run it against a database containing data you need to preserve. Rerun it before repeating the walkthrough. Production startup never inserts business data, and demo rows never enter Flyway's schema history. Open [Swagger UI](http://localhost:8080/swagger-ui.html) to invoke both operations, or retrieve the generated contract from [OpenAPI JSON](http://localhost:8080/v3/api-docs).
 
 When finished, stop only the project service (the named volume deliberately remains intact):
 
@@ -73,7 +73,7 @@ flowchart LR
     FLYWAY[Flyway migrations] --> DB
 ```
 
-The domain remains free of Spring and JPA. The inbound adapter maps application read models to API records; the outbound adapter maps JPA entities to the unchanged `TimeDeposit` compatibility model for calculation. The application service owns both transaction boundaries. See [design decisions](docs/design-decisions.md) for the reasoning and trade-offs.
+The domain remains free of Spring and JPA. The inbound adapter maps application read models to API records. For updates, the outbound adapter retains the exact decimal principal while the application service asks the legacy-compatible calculator for the rounded interest. The application service owns both transaction boundaries. See [design decisions](docs/design-decisions.md) for the reasoning and trade-offs.
 
 ## Build and test layout
 

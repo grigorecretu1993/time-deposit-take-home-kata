@@ -21,7 +21,7 @@
 
 - Dependencies point inward: REST and JPA adapters depend on application/domain code; domain code has no Spring or persistence annotations.
 - Keep business rules in the calculator/policy model, orchestration and transaction boundaries in the application service, DTO mapping in the REST adapter, and database mapping in the persistence adapter.
-- Use Flyway for schema changes and `spring.jpa.hibernate.ddl-auto=validate`. Use `NUMERIC(19,2)` in PostgreSQL while retaining `Double` at the compatibility boundary.
+- Use Flyway for schema changes and `spring.jpa.hibernate.ddl-auto=validate`. Use `NUMERIC(19,2)` in PostgreSQL while retaining `Double` in the compatibility API. Keep the persisted decimal principal exact and add only the calculator's shared legacy rounded-interest result at the application boundary.
 - Load deposits with withdrawals without N+1 queries. Return deterministic ID ordering and empty withdrawal lists, never `null`.
 - Balance updates form one transaction and lock selected deposit rows to serialize concurrent update cycles. Do not add distributed locks, schedulers, messaging, or speculative endpoints.
 

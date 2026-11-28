@@ -14,7 +14,9 @@ newBalance = balance + roundedInterest.doubleValue()
 
 Using `BigDecimal.valueOf`, rearranging the rate calculation, or rounding the final balance would be a behaviour change at floating-point boundaries. Improving the financial calculation would therefore require a separately agreed migration, not a refactoring hidden in this submission.
 
-PostgreSQL uses `NUMERIC(19,2)` because persisted banking amounts need an explicit cent-scale representation. The adapter converts the legacy result to that storage scale only at the persistence boundary. API amounts are JSON numbers backed by `BigDecimal` read models, so reads do not pass through `Double`.
+PostgreSQL uses `NUMERIC(19,2)` because persisted banking amounts need an explicit cent-scale representation. Update candidates retain that exact `BigDecimal` principal. The calculator exposes the same shared legacy double calculation as a rounded `BigDecimal` interest amount: the application adds that amount to the original decimal principal. Consequently, an ineligible deposit keeps every persisted cent, including at the maximum database value, while eligible deposits receive the same cent-rounded interest as the compatibility API. API reads are also backed by `BigDecimal` and never pass through `Double`.
+
+For eligible deposits, the interest input is still the `double` approximation of the principal; this is required to preserve the legacy algorithm and can lose sub-ULP detail at large magnitudes. Only the principal is preserved exactly. If the exact principal plus rounded interest exceeds `NUMERIC(19,2)`, PostgreSQL rejects the update and the operation rolls back in full. Supporting interest outside that database range or changing the rate arithmetic to decimal arithmetic would be separate business decisions.
 
 ## Small policy model
 

@@ -1,6 +1,5 @@
 package org.ikigaidigital.application;
 
-import org.ikigaidigital.TimeDeposit;
 import org.ikigaidigital.TimeDepositCalculator;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +26,10 @@ class TimeDepositServiceTest {
 
     @Test
     void calculatesAndPersistsAllLockedDepositsAsOneUseCase() {
-        TimeDeposit basic = new TimeDeposit(1, "basic", 1_000.00, 31);
-        TimeDeposit ineligiblePremium = new TimeDeposit(2, "premium", 2_000.00, 45);
+        TimeDepositBalance basic = new TimeDepositBalance(
+                1, "basic", new BigDecimal("1000.00"), 31);
+        TimeDepositBalance ineligiblePremium = new TimeDepositBalance(
+                2, "premium", new BigDecimal("2000.00"), 45);
         InMemoryPersistence persistence = new InMemoryPersistence(
                 List.of(basic, ineligiblePremium), List.of());
         TimeDepositService service = new TimeDepositService(
@@ -36,21 +37,40 @@ class TimeDepositServiceTest {
 
         service.updateAllBalances();
 
-        assertThat(persistence.persisted).containsExactly(basic, ineligiblePremium);
-        assertThat(persistence.persisted).extracting(TimeDeposit::getBalance)
-                .containsExactly(1_000.83, 2_000.00);
+        assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
+                .containsExactly(new BigDecimal("1000.83"), new BigDecimal("2000.00"));
         assertThat(persistence.findForUpdateCalls).isOne();
         assertThat(persistence.updateCalls).isOne();
     }
 
+    @Test
+    void addsLegacyRoundedInterestToTheExactDecimalPrincipal() {
+        TimeDepositBalance basic = new TimeDepositBalance(
+                1, "basic", new BigDecimal("1000000000000000.01"), 31);
+        TimeDepositBalance ineligible = new TimeDepositBalance(
+                2, "basic", new BigDecimal("1000000000000000.01"), 30);
+        InMemoryPersistence persistence = new InMemoryPersistence(
+                List.of(basic, ineligible), List.of());
+        TimeDepositService service = new TimeDepositService(
+                persistence, new TimeDepositCalculator());
+
+        service.updateAllBalances();
+
+        assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
+                .containsExactly(
+                        new BigDecimal("1000833333333333.34"),
+                        new BigDecimal("1000000000000000.01"));
+    }
+
     private static final class InMemoryPersistence implements TimeDepositPersistence {
-        private final List<TimeDeposit> deposits;
+        private final List<TimeDepositBalance> deposits;
         private final List<TimeDepositView> views;
-        private List<TimeDeposit> persisted = List.of();
+        private List<TimeDepositBalance> persisted = List.of();
         private int findForUpdateCalls;
         private int updateCalls;
 
-        private InMemoryPersistence(List<TimeDeposit> deposits, List<TimeDepositView> views) {
+        private InMemoryPersistence(
+                List<TimeDepositBalance> deposits, List<TimeDepositView> views) {
             this.deposits = new ArrayList<>(deposits);
             this.views = views;
         }
@@ -61,13 +81,13 @@ class TimeDepositServiceTest {
         }
 
         @Override
-        public List<TimeDeposit> findAllForUpdate() {
+        public List<TimeDepositBalance> findAllForUpdate() {
             findForUpdateCalls++;
             return deposits;
         }
 
         @Override
-        public void updateBalances(List<TimeDeposit> updatedDeposits) {
+        public void updateBalances(List<TimeDepositBalance> updatedDeposits) {
             updateCalls++;
             persisted = List.copyOf(updatedDeposits);
         }

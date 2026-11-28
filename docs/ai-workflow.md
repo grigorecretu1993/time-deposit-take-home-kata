@@ -1,6 +1,6 @@
 # AI-assisted development workflow
 
-This solution uses OpenAI Codex as an engineering assistant inside IntelliJ IDEA, with PowerShell and Git operating on the local fork. Codex assists with repository inspection, test design, implementation, command execution, and review. The developer remains responsible for the requirements, design choices, executed verification, commits, and submission.
+This solution uses the OpenAI Codex GPT-5-based coding agent inside IntelliJ IDEA, with PowerShell and Git operating on the local fork. No explicit model override was selected during the recorded workflow; the exact hosted model revision is not exposed by the local repository. Codex assists with repository inspection, test design, implementation, command execution, and review. The developer remains responsible for the requirements, design choices, executed verification, commits, and submission.
 
 ## Configuration and guardrails
 
