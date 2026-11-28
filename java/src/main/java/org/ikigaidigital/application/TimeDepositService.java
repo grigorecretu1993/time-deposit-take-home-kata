@@ -27,6 +27,7 @@ public class TimeDepositService {
 
     @Transactional
     public void updateAllBalances() {
+        // Each request is one interest cycle; days and withdrawals deliberately remain unchanged.
         List<TimeDepositBalance> deposits = persistence.findAllForUpdate();
         for (TimeDepositBalance deposit : deposits) {
             BigDecimal balance = calculator.calculateBalance(

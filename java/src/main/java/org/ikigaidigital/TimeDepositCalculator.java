@@ -14,6 +14,7 @@ public class TimeDepositCalculator {
     }
 
     public BigDecimal calculateBalance(BigDecimal principal, String planType, int days) {
+        // Apply legacy-rounded interest to the exact stored principal so unchanged cents survive.
         return principal.add(calculateRoundedInterest(principal.doubleValue(), planType, days));
     }
 
@@ -22,7 +23,9 @@ public class TimeDepositCalculator {
         if (annualRate == 0) {
             return BigDecimal.ZERO;
         }
+        // The legacy implementation treats annual rates as monthly by dividing them by 12.
         double interest = balance * annualRate / 12;
+        // BigDecimal.valueOf(double) would change the characterized legacy rounding boundaries.
         return new BigDecimal(interest).setScale(2, RoundingMode.HALF_UP);
     }
 }
