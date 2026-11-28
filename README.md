@@ -1,3 +1,91 @@
+# XA Bank Time Deposit — Java solution
+
+This repository contains a Java 17 Spring Boot solution to the Ikigai Digital refactoring kata. It preserves the original public domain API and its exact floating-point behaviour for valid finite balances while adding the two requested PostgreSQL-backed operations, generated OpenAPI documentation, and real-database integration coverage.
+
+## Reviewer quick start
+
+Prerequisites: Java 17 or newer and Docker with Docker Compose. A local Maven installation is not required.
+
+```powershell
+# From the repository root
+docker compose up -d --wait postgres
+.\mvnw.cmd -f java\pom.xml clean verify
+.\mvnw.cmd -f java\pom.xml spring-boot:run
+```
+
+After the application reports that it has started, load/reset the demo from a second PowerShell terminal:
+
+```powershell
+$demoSql = Get-Content java\src\main\resources\db\demo\demo-data.sql -Raw
+$demoSql | docker compose exec -T postgres psql -U time_deposits -d time_deposits
+```
+
+On macOS/Linux, replace `.\mvnw.cmd` with `./mvnw`, use `java/pom.xml`, and run this equivalent demo command from the second terminal:
+
+```bash
+docker compose exec -T postgres psql -U time_deposits -d time_deposits \
+  < java/src/main/resources/db/demo/demo-data.sql
+```
+
+The demo script is only for the disposable local Compose database: it resets deposit IDs 1–6 and their withdrawals in one transaction. An unrelated withdrawal using a demo ID causes an error and rolls back the entire reset. Do not run it against data you need to preserve. Rerun it before repeating the walkthrough. Production startup never inserts business data, and demo rows never enter Flyway's schema history. Open [Swagger UI](http://localhost:8080/swagger-ui.html) to invoke both operations, or retrieve the generated contract from [OpenAPI JSON](http://localhost:8080/v3/api-docs).
+
+When finished, stop only the project service (the named volume deliberately remains intact):
+
+```powershell
+docker compose stop postgres
+```
+
+## API walkthrough
+
+The application exposes exactly two business operations:
+
+- `GET /api/time-deposits` returns deposits ordered by ID and withdrawals ordered by ID. An empty database returns `200 OK` with `[]`.
+- `POST /api/time-deposits/update-balances` applies one interest cycle to every existing deposit in one transaction and returns `204 No Content`.
+
+```powershell
+curl.exe http://localhost:8080/api/time-deposits
+curl.exe -i -X POST http://localhost:8080/api/time-deposits/update-balances
+curl.exe http://localhost:8080/api/time-deposits
+```
+
+Before the POST, every demo balance is `1000.00`. Afterwards:
+
+| ID | Plan / days | Balance | Reason |
+|---:|---|---:|---|
+| 1 | basic / 31 | 1000.83 | Eligible: rounded `1000 × 0.01 ÷ 12` |
+| 2 | basic / 30 | 1000.00 | First 30 days earn no interest |
+| 3 | student / 365 | 1002.50 | Student remains eligible through day 365 |
+| 4 | student / 366 | 1000.00 | Student interest ends after day 365 |
+| 5 | premium / 45 | 1000.00 | Premium starts after day 45 |
+| 6 | premium / 46 | 1004.17 | Eligible: rounded `1000 × 0.05 ÷ 12` |
+
+Deposit 1 retains both demo withdrawals; deposits without withdrawals return an empty array. Calling POST again applies another cycle to the newly persisted balances. This kata has no calendar-period ledger or idempotency key, and updates do not increment `days`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    HTTP[REST + OpenAPI adapter] --> APP[Transactional application service]
+    APP --> DOMAIN[Legacy-compatible calculator + plan policies]
+    APP --> PORT[Persistence port]
+    JPA[JPA/PostgreSQL adapter] --> PORT
+    JPA --> DB[(PostgreSQL)]
+    FLYWAY[Flyway migrations] --> DB
+```
+
+The domain remains free of Spring and JPA. The inbound adapter maps application read models to API records. The application service owns transactions, asks the calculator for each new decimal balance, and persists only changes. JPA dirty checking writes the already locked entities. See [design decisions](docs/design-decisions.md) for the reasoning and trade-offs.
+
+## Build and test layout
+
+```powershell
+.\mvnw.cmd -f java\pom.xml test          # unit + characterization tests
+.\mvnw.cmd -f java\pom.xml clean verify  # also runs PostgreSQL and HTTP *IT tests
+```
+
+Failsafe runs `*IT` classes during `verify`; Docker unavailability is a test failure, not a silent skip. The integration suite starts PostgreSQL 17 with Testcontainers and verifies migrations, constraints, decimal/date mapping, retrieval, updates, rollback, locking, HTTP behaviour, Swagger, and the generated contract. See the [execution record](docs/verification.md) and [AI workflow](docs/ai-workflow.md).
+
+## Original exercise instructions (preserved)
+
 # Time Deposit Refactoring Kata - Take-Home Assignment
 
 ## XA Bank Time Deposit
