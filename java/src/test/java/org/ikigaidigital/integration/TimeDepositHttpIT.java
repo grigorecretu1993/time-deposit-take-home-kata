@@ -12,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -40,19 +41,13 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
 
     @Test
     void postUpdatesBalancesAndSubsequentGetIncludesUnchangedWithdrawals() throws Exception {
-        jdbc.update("""
-                INSERT INTO time_deposits (id, plan_type, days, balance) VALUES
-                    (1, 'basic', 31, 1000.00),
-                    (2, 'basic', 30, 1000.00),
-                    (3, 'student', 365, 1000.00),
-                    (4, 'student', 366, 1000.00),
-                    (5, 'premium', 45, 1000.00),
-                    (6, 'premium', 46, 1000.00)
-                """);
-        jdbc.update("""
-                INSERT INTO withdrawals (id, time_deposit_id, amount, date)
-                VALUES (1, 1, 25.50, DATE '2026-11-15')
-                """);
+        fixture.givenDeposit(1, "basic", 31, "1000.00");
+        fixture.givenDeposit(2, "basic", 30, "1000.00");
+        fixture.givenDeposit(3, "student", 365, "1000.00");
+        fixture.givenDeposit(4, "student", 366, "1000.00");
+        fixture.givenDeposit(5, "premium", 45, "1000.00");
+        fixture.givenDeposit(6, "premium", 46, "1000.00");
+        fixture.givenWithdrawal(1, 1, "25.50", LocalDate.of(2026, 11, 15));
 
         assertDeposits("1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00");
         ResponseEntity<Void> update = http.postForEntity(

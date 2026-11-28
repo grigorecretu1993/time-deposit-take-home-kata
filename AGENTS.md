@@ -31,6 +31,7 @@
 
 - Before changing legacy logic, add characterization tests that assert independent numeric expectations at every eligibility boundary, rounding traps, repeat calls, mixed inputs, identity, and unchanged fields.
 - Name unit tests `*Test` and PostgreSQL/HTTP integration tests `*IT`. Tests must be deterministic, isolated, and contain meaningful observable assertions; do not mock persistence in end-to-end tests.
+- Keep business scenarios readable through the focused `TimeDepositFixture`; keep native SQL in that fixture or in tests that intentionally verify schema or PostgreSQL locking. Expected balances and HTTP payloads must remain independent of production mappers and calculators.
 - A refactoring is acceptable only when the characterization suite passes unchanged. A persistence/API change requires a real PostgreSQL Testcontainers test.
 - Run targeted tests while developing, then `./mvnw -f java/pom.xml clean verify` (Windows: `.\mvnw.cmd -f java\pom.xml clean verify`). Confirm the report contains both unit and integration tests and no unexpected skips.
 - Before committing: inspect the diff, run `git diff --check`, remove unused code/dependencies/configuration, search for placeholders and accidental endpoints, and ensure documentation matches observed commands.

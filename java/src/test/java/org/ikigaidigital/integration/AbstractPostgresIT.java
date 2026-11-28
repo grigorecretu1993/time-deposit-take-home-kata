@@ -1,5 +1,6 @@
 package org.ikigaidigital.integration;
 
+import org.ikigaidigital.integration.support.TimeDepositFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,9 +33,11 @@ public abstract class AbstractPostgresIT {
     @Autowired
     protected JdbcTemplate jdbc;
 
+    protected TimeDepositFixture fixture;
+
     @BeforeEach
     void clearBusinessData() {
-        jdbc.update("DELETE FROM withdrawals");
-        jdbc.update("DELETE FROM time_deposits");
+        fixture = new TimeDepositFixture(jdbc);
+        fixture.clear();
     }
 }

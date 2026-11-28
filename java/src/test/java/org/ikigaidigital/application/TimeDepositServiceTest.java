@@ -4,8 +4,7 @@ import org.ikigaidigital.TimeDepositCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,20 +25,38 @@ class TimeDepositServiceTest {
     }
 
     @Test
-    void calculatesAndPersistsAllLockedDepositsAsOneUseCase() {
+    void updatesEachChangedDepositExactlyOnce() {
         TimeDepositBalance basic = new TimeDepositBalance(
                 1, "basic", new BigDecimal("1000.00"), 31);
-        TimeDepositBalance ineligiblePremium = new TimeDepositBalance(
-                2, "premium", new BigDecimal("2000.00"), 45);
+        TimeDepositBalance premium = new TimeDepositBalance(
+                2, "premium", new BigDecimal("2000.00"), 46);
+        TimeDepositBalance ineligible = new TimeDepositBalance(
+                3, "premium", new BigDecimal("2000.00"), 45);
+        TimeDepositBalance unknown = new TimeDepositBalance(
+                4, "gold", new BigDecimal("2000.00"), 100);
+        TimeDepositBalance roundedToZero = new TimeDepositBalance(
+                5, "basic", new BigDecimal("0.01"), 31);
         InMemoryPersistence persistence = new InMemoryPersistence(
-                List.of(basic, ineligiblePremium), List.of());
+                List.of(basic, premium, ineligible, unknown, roundedToZero), List.of());
         TimeDepositService service = new TimeDepositService(
                 persistence, new TimeDepositCalculator());
 
         service.updateAllBalances();
 
-        assertThat(persistence.persisted).containsExactlyEntriesOf(
-                Map.of(1, new BigDecimal("1000.83")));
+        assertThat(persistence.updates).containsExactly(
+                new BalanceUpdate(1, new BigDecimal("1000.83")),
+                new BalanceUpdate(2, new BigDecimal("2008.33")));
+    }
+
+    @Test
+    void emptyUpdateDoesNotWrite() {
+        InMemoryPersistence persistence = new InMemoryPersistence(List.of(), List.of());
+        TimeDepositService service = new TimeDepositService(
+                persistence, new TimeDepositCalculator());
+
+        service.updateAllBalances();
+
+        assertThat(persistence.updates).isEmpty();
     }
 
     @Test
@@ -55,14 +72,14 @@ class TimeDepositServiceTest {
 
         service.updateAllBalances();
 
-        assertThat(persistence.persisted).containsExactlyEntriesOf(
-                Map.of(1, new BigDecimal("1000833333333333.34")));
+        assertThat(persistence.updates).containsExactly(
+                new BalanceUpdate(1, new BigDecimal("1000833333333333.34")));
     }
 
     private static final class InMemoryPersistence implements TimeDepositPersistence {
         private final List<TimeDepositBalance> deposits;
         private final List<TimeDepositView> views;
-        private final Map<Integer, BigDecimal> persisted = new LinkedHashMap<>();
+        private final List<BalanceUpdate> updates = new ArrayList<>();
 
         private InMemoryPersistence(
                 List<TimeDepositBalance> deposits, List<TimeDepositView> views) {
@@ -82,7 +99,10 @@ class TimeDepositServiceTest {
 
         @Override
         public void updateBalance(int id, BigDecimal balance) {
-            persisted.put(id, balance);
+            updates.add(new BalanceUpdate(id, balance));
         }
+    }
+
+    private record BalanceUpdate(int id, BigDecimal balance) {
     }
 }
