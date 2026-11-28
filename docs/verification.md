@@ -2,6 +2,8 @@
 
 ## Architecture refactor from 5146604
 
+Detached clean-worktree verification of committed revision `3ca6643` also passed: 35 unit and 15 integration invocations, zero failures/errors/skips, in 27.460 seconds. The temporary worktree was removed after execution.
+
 Baseline clean verification passed with 25 unit and 15 integration invocations. After refactoring, ` .\mvnw.cmd -f java\pom.xml clean verify ` passed in 24.113 seconds: 35 unit/characterization and 15 PostgreSQL/HTTP tests, zero failures/errors/skips. The managed-state test observes one locked select plus one changed-row update; rollback, no-write and concurrent compounding tests also pass.
 
 Temporary mutations actually executed and rejected by tests: allowing day 30 interest; replacing `new BigDecimal(double)` with `valueOf`; converting the exact principal through double; removing pessimistic locking. The last produced 1000.83 instead of 1001.66 after two concurrent calls. All mutations were restored before clean verification.
