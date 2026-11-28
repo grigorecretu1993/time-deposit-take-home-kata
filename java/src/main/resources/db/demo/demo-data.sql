@@ -17,7 +17,6 @@ ON CONFLICT (id) DO UPDATE SET
 
 INSERT INTO withdrawals (id, time_deposit_id, amount, date) VALUES
     (1, 1, 100.00, DATE '2026-11-01'),
-    (2, 1, 25.50, DATE '2026-11-15')
-ON CONFLICT (id) DO NOTHING;
+    (2, 1, 25.50, DATE '2026-11-15');
 
 COMMIT;

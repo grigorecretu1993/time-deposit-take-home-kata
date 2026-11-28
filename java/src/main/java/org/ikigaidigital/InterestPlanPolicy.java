@@ -3,8 +3,8 @@ package org.ikigaidigital;
 import java.util.function.IntPredicate;
 
 enum InterestPlanPolicy {
-    BASIC("basic", 0.01, days -> days > 30),
-    STUDENT("student", 0.03, days -> days > 30 && days < 366),
+    BASIC("basic", 0.01, days -> true),
+    STUDENT("student", 0.03, days -> days < 366),
     PREMIUM("premium", 0.05, days -> days > 45);
 
     private final String planType;

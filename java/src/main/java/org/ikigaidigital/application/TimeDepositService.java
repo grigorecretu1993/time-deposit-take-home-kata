@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -29,14 +28,12 @@ public class TimeDepositService {
     @Transactional
     public void updateAllBalances() {
         List<TimeDepositBalance> deposits = persistence.findAllForUpdate();
-        List<TimeDepositBalance> updatedBalances = new ArrayList<>();
         for (TimeDepositBalance deposit : deposits) {
-            BigDecimal interest = calculator.calculateRoundedInterest(
-                    deposit.balance().doubleValue(), deposit.planType(), deposit.days());
-            if (interest.signum() != 0) {
-                updatedBalances.add(deposit.withBalance(deposit.balance().add(interest)));
+            BigDecimal balance = calculator.calculateBalance(
+                    deposit.balance(), deposit.planType(), deposit.days());
+            if (balance.compareTo(deposit.balance()) != 0) {
+                persistence.updateBalance(deposit.id(), balance);
             }
         }
-        persistence.updateBalances(updatedBalances);
     }
 }

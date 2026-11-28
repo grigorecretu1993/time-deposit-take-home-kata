@@ -1,6 +1,7 @@
 package org.ikigaidigital.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,8 +12,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -55,54 +54,13 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
                 VALUES (1, 1, 25.50, DATE '2026-11-15')
                 """);
 
-        JsonNode before = objectMapper.readTree(http.getForObject(apiUrl(), String.class));
-        assertThat(before).hasSize(6);
-        for (JsonNode deposit : before) {
-            assertThat(deposit.get("balance").decimalValue()).isEqualByComparingTo("1000.00");
-        }
+        assertDeposits("1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00");
         ResponseEntity<Void> update = http.postForEntity(
                 apiUrl() + "/update-balances", null, Void.class);
-        ResponseEntity<String> get = http.getForEntity(apiUrl(), String.class);
-        JsonNode deposits = objectMapper.readTree(get.getBody());
 
         assertThat(update.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(update.getBody()).isNull();
-        assertThat(get.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(deposits).hasSize(6);
-        for (int i = 0; i < deposits.size(); i++) {
-            assertThat(deposits.get(i).get("id").intValue()).isEqualTo(i + 1);
-            assertThat(deposits.get(i).get("planType")).isEqualTo(before.get(i).get("planType"));
-            assertThat(deposits.get(i).get("days")).isEqualTo(before.get(i).get("days"));
-            assertThat(deposits.get(i).get("withdrawals")).isEqualTo(before.get(i).get("withdrawals"));
-            if (i > 0) {
-                assertThat(deposits.get(i).get("withdrawals")).isEmpty();
-            }
-        }
-        assertThat(fieldNames(deposits.get(0)))
-                .containsExactlyInAnyOrder("id", "planType", "balance", "days", "withdrawals");
-        assertThat(deposits.get(0).get("balance").decimalValue())
-                .isEqualByComparingTo("1000.83");
-        assertThat(deposits.get(1).get("balance").decimalValue())
-                .isEqualByComparingTo("1000.00");
-        assertThat(deposits.get(2).get("balance").decimalValue())
-                .isEqualByComparingTo("1002.50");
-        assertThat(deposits.get(3).get("balance").decimalValue())
-                .isEqualByComparingTo("1000.00");
-        assertThat(deposits.get(4).get("balance").decimalValue())
-                .isEqualByComparingTo("1000.00");
-        assertThat(deposits.get(5).get("balance").decimalValue())
-                .isEqualByComparingTo("1004.17");
-        JsonNode withdrawal = deposits.get(0).get("withdrawals").get(0);
-        assertThat(withdrawal.get("id").intValue()).isEqualTo(1);
-        assertThat(withdrawal.get("timeDepositId").intValue()).isEqualTo(1);
-        assertThat(withdrawal.get("amount").decimalValue()).isEqualByComparingTo("25.50");
-        assertThat(withdrawal.get("date").asText()).isEqualTo("2026-11-15");
-        assertThat(jdbc.queryForObject(
-                "SELECT amount FROM withdrawals WHERE id = 1", BigDecimal.class))
-                .isEqualByComparingTo("25.50");
-        assertThat(jdbc.queryForObject(
-                "SELECT date FROM withdrawals WHERE id = 1", LocalDate.class))
-                .isEqualTo(LocalDate.of(2026, 11, 15));
+        assertDeposits("1000.83", "1000.00", "1002.50", "1000.00", "1000.00", "1004.17");
     }
 
     @Test
@@ -157,6 +115,25 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
 
     private String apiUrl() {
         return "http://localhost:" + port + "/api/time-deposits";
+    }
+
+    private void assertDeposits(String... balances) throws Exception {
+        String expected = """
+                [
+                  {"id":1,"planType":"basic","days":31,"balance":%s,"withdrawals":[
+                    {"id":1,"timeDepositId":1,"amount":25.50,"date":"2026-11-15"}]},
+                  {"id":2,"planType":"basic","days":30,"balance":%s,"withdrawals":[]},
+                  {"id":3,"planType":"student","days":365,"balance":%s,"withdrawals":[]},
+                  {"id":4,"planType":"student","days":366,"balance":%s,"withdrawals":[]},
+                  {"id":5,"planType":"premium","days":45,"balance":%s,"withdrawals":[]},
+                  {"id":6,"planType":"premium","days":46,"balance":%s,"withdrawals":[]}
+                ]
+                """.formatted((Object[]) balances);
+        ResponseEntity<String> response = http.getForEntity(apiUrl(), String.class);
+        var reader = objectMapper.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reader.readTree(response.getBody())).isEqualTo(reader.readTree(expected));
     }
 
     private static Set<String> fieldNames(JsonNode node) {

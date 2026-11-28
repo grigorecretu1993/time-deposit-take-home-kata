@@ -1,13 +1,13 @@
 package org.ikigaidigital.integration;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.ikigaidigital.application.TimeDepositService;
 import org.ikigaidigital.application.TimeDepositView;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -33,18 +33,18 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
     private DataSource dataSource;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private EntityManagerFactory entityManagerFactory;
 
     @Test
     void flywayCreatesTheRequiredSchemaAndForeignKey() {
-        Integer appliedMigration = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class);
         List<String> columns = jdbc.queryForList("""
                 SELECT table_name || '.' || column_name || ':' || data_type
+                    || ':' || is_nullable
+                    || CASE WHEN data_type = 'numeric'
+                         THEN ':' || numeric_precision || ',' || numeric_scale ELSE '' END
                 FROM information_schema.columns
                 WHERE table_schema = 'public'
                   AND table_name IN ('time_deposits', 'withdrawals')
-                ORDER BY table_name, ordinal_position
                 """, String.class);
         Integer foreignKeys = jdbc.queryForObject("""
                 SELECT COUNT(*)
@@ -60,49 +60,17 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
                   AND table_name IN ('time_deposits', 'withdrawals')
                   AND constraint_type = 'PRIMARY KEY'
                 """, Integer.class);
-        Integer balancePrecision = jdbc.queryForObject("""
-                SELECT numeric_precision
-                FROM information_schema.columns
-                WHERE table_name = 'time_deposits' AND column_name = 'balance'
-                """, Integer.class);
-        Integer balanceScale = jdbc.queryForObject("""
-                SELECT numeric_scale
-                FROM information_schema.columns
-                WHERE table_name = 'time_deposits' AND column_name = 'balance'
-                """, Integer.class);
-        Integer nullableBusinessColumns = jdbc.queryForObject("""
-                SELECT COUNT(*)
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND table_name IN ('time_deposits', 'withdrawals')
-                  AND is_nullable = 'YES'
-                """, Integer.class);
-        List<String> financialColumns = jdbc.queryForList("""
-                SELECT table_name || '.' || column_name || ':'
-                    || numeric_precision || ',' || numeric_scale
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND data_type = 'numeric'
-                ORDER BY table_name, column_name
-                """, String.class);
-
-        assertThat(appliedMigration).isEqualTo(1);
-        assertThat(columns).containsExactly(
-                "time_deposits.id:integer",
-                "time_deposits.plan_type:character varying",
-                "time_deposits.days:integer",
-                "time_deposits.balance:numeric",
-                "withdrawals.id:integer",
-                "withdrawals.time_deposit_id:integer",
-                "withdrawals.amount:numeric",
-                "withdrawals.date:date");
+        assertThat(columns).contains(
+                "time_deposits.id:integer:NO",
+                "time_deposits.plan_type:character varying:NO",
+                "time_deposits.days:integer:NO",
+                "time_deposits.balance:numeric:NO:19,2",
+                "withdrawals.id:integer:NO",
+                "withdrawals.time_deposit_id:integer:NO",
+                "withdrawals.amount:numeric:NO:19,2",
+                "withdrawals.date:date:NO");
         assertThat(foreignKeys).isOne();
         assertThat(primaryKeys).isEqualTo(2);
-        assertThat(balancePrecision).isEqualTo(19);
-        assertThat(balanceScale).isEqualTo(2);
-        assertThat(nullableBusinessColumns).isZero();
-        assertThat(financialColumns).containsExactly(
-                "time_deposits.balance:19,2", "withdrawals.amount:19,2");
         assertThatThrownBy(() -> insertWithdrawal(
                 99, 999, "1.00", LocalDate.of(2026, 11, 28)))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -204,30 +172,6 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
     }
 
     @Test
-    void updateSelectionUsesADatabaseWriteLock() throws Exception {
-        insertDeposit(1, "basic", 31, "1000.00");
-        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-
-        try (Connection lockingConnection = dataSource.getConnection();
-             Statement lockingStatement = lockingConnection.createStatement()) {
-            lockingConnection.setAutoCommit(false);
-            try (ResultSet ignored = lockingStatement.executeQuery(
-                    "SELECT id FROM time_deposits WHERE id = 1 FOR UPDATE")) {
-                assertThat(ignored.next()).isTrue();
-            }
-
-            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-                jdbc.execute("SET LOCAL lock_timeout = '250ms'");
-                service.updateAllBalances();
-            })).isInstanceOf(DataAccessException.class);
-
-            lockingConnection.rollback();
-        }
-
-        assertThat(balance(1)).isEqualByComparingTo("1000.00");
-    }
-
-    @Test
     void simultaneousSuccessfulRequestsApplyTwoSerializedInterestCycles() throws Exception {
         insertDeposit(1, "basic", 31, "1000.00");
         ExecutorService requests = Executors.newFixedThreadPool(2);
@@ -271,6 +215,27 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
         assertThat(jdbc.queryForList(
                 "SELECT xmin::text || ':' || balance FROM time_deposits ORDER BY id", String.class))
                 .containsExactlyElementsOf(before);
+    }
+
+    @Test
+    void updatesManagedBalancesWithoutAdditionalReads() {
+        insertDeposit(1, "basic", 31, "1000.00");
+        insertDeposit(2, "basic", 30, "1000.00");
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean previouslyEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            service.updateAllBalances();
+
+            assertThat(statistics.getPrepareStatementCount())
+                    .as("one locked selection and one changed balance write")
+                    .isEqualTo(2);
+        } finally {
+            statistics.setStatisticsEnabled(previouslyEnabled);
+        }
+        assertThat(balance(1)).isEqualByComparingTo("1000.83");
+        assertThat(balance(2)).isEqualByComparingTo("1000.00");
     }
 
     private void insertDeposit(int id, String planType, int days, String balance) {

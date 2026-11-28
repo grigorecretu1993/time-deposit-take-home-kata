@@ -1,6 +1,7 @@
 package org.ikigaidigital.application;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 public interface TimeDepositPersistence {
 
@@ -8,5 +9,5 @@ public interface TimeDepositPersistence {
 
     List<TimeDepositBalance> findAllForUpdate();
 
-    void updateBalances(List<TimeDepositBalance> deposits);
+    void updateBalance(int id, BigDecimal balance);
 }

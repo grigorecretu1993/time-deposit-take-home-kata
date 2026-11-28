@@ -50,6 +50,10 @@ class TimeDepositEntity {
         return balance;
     }
 
+    void setBalance(BigDecimal balance) {
+        this.balance = balance;
+    }
+
     List<WithdrawalEntity> getWithdrawals() {
         return withdrawals;
     }

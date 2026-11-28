@@ -14,13 +14,13 @@ newBalance = balance + roundedInterest.doubleValue()
 
 Using `BigDecimal.valueOf`, rearranging the rate calculation, or rounding the final balance would be a behaviour change at floating-point boundaries. Improving the financial calculation would therefore require a separately agreed migration, not a refactoring hidden in this submission.
 
-PostgreSQL uses `NUMERIC(19,2)` because persisted banking amounts need an explicit cent-scale representation. Update candidates retain that exact `BigDecimal` principal. The calculator exposes the same shared legacy double calculation as a rounded `BigDecimal` interest amount: the application adds that amount to the original decimal principal. Consequently, an ineligible deposit keeps every persisted cent, including at the maximum database value, while eligible deposits receive the same cent-rounded interest as the compatibility API. API reads are also backed by `BigDecimal` and never pass through `Double`.
+PostgreSQL uses `NUMERIC(19,2)` because persisted amounts need an explicit cent-scale representation. `TimeDepositCalculator.calculateBalance` accepts the exact `BigDecimal` principal and returns its updated value. A private rounded-interest method is shared with the legacy mutation API. The calculator alone converts the interest input to double and adds the rounded interest to the exact decimal principal. Thus zero interest preserves every persisted cent, including at the maximum database value. API reads also use `BigDecimal`.
 
 For eligible deposits, the interest input is still the `double` approximation of the principal; this is required to preserve the legacy algorithm and can lose sub-ULP detail at large magnitudes. Only the principal is preserved exactly. If the exact principal plus rounded interest exceeds `NUMERIC(19,2)`, PostgreSQL rejects the update and the operation rolls back in full. Supporting interest outside that database range or changing the rate arithmetic to decimal arithmetic would be separate business decisions.
 
 ## Small policy model
 
-`InterestPlanPolicy` is a package-private enum containing each recognized plan's annual rate and eligibility predicate. `TimeDepositCalculator` owns the single shared interest/rounding path. This replaces the nested conditional without introducing a factory, inheritance hierarchy, or Spring-aware domain service.
+`InterestPlanPolicy` is a package-private enum containing each recognized plan's annual rate and additional eligibility predicate. The global first-30-days restriction is applied once: Basic has no further restriction, Student expires after day 365, and Premium starts after day 45. `TimeDepositCalculator` owns the shared interest/rounding path without a factory, inheritance hierarchy, or Spring-aware domain service.
 
 To add a genuinely requested plan, add one enum constant with its external plan name, rate, and day predicate, then add explicit boundary and rounding cases to `TimeDepositCalculatorTest`. Existing plan implementations do not need modification. A rule requiring new inputs—notably withdrawal-dependent interest—would first require a deliberate domain/API compatibility decision rather than another enum constant.
 
@@ -38,11 +38,11 @@ Flyway owns the schema; Hibernate runs with `ddl-auto=validate`. IDs are supplie
 
 ## Transactions and concurrency
 
-Zero rounded interest produces no balance write. The application filters those candidates using the shared calculator result without another database read. The early-day policy guard is retained to preserve legacy null-plan behavior through day 30. Non-finite balances are outside the supported financial domain; ineligible non-finite inputs are not guaranteed compatible with the original implementation.
+An unchanged calculated balance produces no write. The application compares balances without another database read. The global early-day guard also preserves legacy null-plan behavior through day 30. A zero rate bypasses multiplication, preserving the legacy behavior of ineligible non-finite inputs without adding validation rules.
 
 Retrieval uses one read-only transaction. Balance update uses one read/write transaction covering selection, calculation, and every balance write. It selects all current deposit rows in ID order with `PESSIMISTIC_WRITE`, so simultaneous update requests serialize instead of reading the same starting balances and losing one cycle. Each successful request compounds exactly once. Rows committed after a request's lock-select are outside that request's snapshot and will participate in a later cycle.
 
-The implementation issues one update statement per deposit. That is deliberately simple for the kata-sized dataset and makes the all-or-nothing transaction evident. A production requirement involving millions of deposits would need agreed batching, period tracking, and restart semantics rather than speculative infrastructure here.
+The persistence port accepts only an ID and new balance. Its adapter uses `getReferenceById` to access the entity already loaded in the same persistence context, without another SELECT, and changes its balance. Dirty checking writes changed entities on flush or commit; there are no bulk updates leaving managed state stale. A production requirement involving millions of deposits would need agreed batching and restart semantics rather than speculative infrastructure here.
 
 ## Explicit assumptions
 

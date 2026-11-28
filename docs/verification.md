@@ -1,5 +1,15 @@
 # Verification record
 
+## Architecture refactor from 5146604
+
+Baseline clean verification passed with 25 unit and 15 integration invocations. After refactoring, ` .\mvnw.cmd -f java\pom.xml clean verify ` passed in 24.113 seconds: 35 unit/characterization and 15 PostgreSQL/HTTP tests, zero failures/errors/skips. The managed-state test observes one locked select plus one changed-row update; rollback, no-write and concurrent compounding tests also pass.
+
+Temporary mutations actually executed and rejected by tests: allowing day 30 interest; replacing `new BigDecimal(double)` with `valueOf`; converting the exact principal through double; removing pessimistic locking. The last produced 1000.83 instead of 1001.66 after two concurrent calls. All mutations were restored before clean verification.
+
+Started the packaged JAR against a fresh `time-deposit-refactor` Compose project, loaded demo SQL, and executed GET/POST/GET. Observed six initial 1000.00 balances, POST 204, final balances 1000.83/1000.00/1002.50/1000.00/1000.00/1004.17, identical withdrawal JSON, exactly the two OpenAPI paths, and Swagger 200 after redirect. Application and project container were stopped without removing the volume.
+
+A separate read-only review checked the final production boundaries and found no material defect. Measurements count Java source files and nonblank source lines: production 18/432 before and 18/429 after; tests 5/679 before and 5/640 after. Direct Maven dependencies remain eight. Retrieval retains two mapping stages (entity to read view to HTTP DTO); updates retain one snapshot mapping and remove the intermediate updated-record mapping.
+
 ## Principal review follow-up
 
 The subsequent review ran ` .\mvnw.cmd -f java\pom.xml clean verify ` successfully: 25 unit/characterization invocations and 15 PostgreSQL/HTTP tests, zero failures/errors/skips, in 24.183 seconds. A temporary mutation persisting original rather than calculated balances failed two application tests; it was restored before this clean run. The additional PostgreSQL test compares row versions to prove that ineligible, unknown, zero-principal and rounded-zero-interest deposits are not rewritten.

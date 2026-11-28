@@ -4,7 +4,8 @@ import org.ikigaidigital.TimeDepositCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,10 +38,8 @@ class TimeDepositServiceTest {
 
         service.updateAllBalances();
 
-        assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
-                .containsExactly(new BigDecimal("1000.83"));
-        assertThat(persistence.findForUpdateCalls).isOne();
-        assertThat(persistence.updateCalls).isOne();
+        assertThat(persistence.persisted).containsExactlyEntriesOf(
+                Map.of(1, new BigDecimal("1000.83")));
     }
 
     @Test
@@ -56,21 +55,18 @@ class TimeDepositServiceTest {
 
         service.updateAllBalances();
 
-        assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
-                .containsExactly(
-                        new BigDecimal("1000833333333333.34"));
+        assertThat(persistence.persisted).containsExactlyEntriesOf(
+                Map.of(1, new BigDecimal("1000833333333333.34")));
     }
 
     private static final class InMemoryPersistence implements TimeDepositPersistence {
         private final List<TimeDepositBalance> deposits;
         private final List<TimeDepositView> views;
-        private List<TimeDepositBalance> persisted = List.of();
-        private int findForUpdateCalls;
-        private int updateCalls;
+        private final Map<Integer, BigDecimal> persisted = new LinkedHashMap<>();
 
         private InMemoryPersistence(
                 List<TimeDepositBalance> deposits, List<TimeDepositView> views) {
-            this.deposits = new ArrayList<>(deposits);
+            this.deposits = deposits;
             this.views = views;
         }
 
@@ -81,14 +77,12 @@ class TimeDepositServiceTest {
 
         @Override
         public List<TimeDepositBalance> findAllForUpdate() {
-            findForUpdateCalls++;
             return deposits;
         }
 
         @Override
-        public void updateBalances(List<TimeDepositBalance> updatedDeposits) {
-            updateCalls++;
-            persisted = List.copyOf(updatedDeposits);
+        public void updateBalance(int id, BigDecimal balance) {
+            persisted.put(id, balance);
         }
     }
 }

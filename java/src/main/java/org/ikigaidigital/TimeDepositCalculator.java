@@ -13,8 +13,15 @@ public class TimeDepositCalculator {
         }
     }
 
-    public BigDecimal calculateRoundedInterest(double balance, String planType, int days) {
+    public BigDecimal calculateBalance(BigDecimal principal, String planType, int days) {
+        return principal.add(calculateRoundedInterest(principal.doubleValue(), planType, days));
+    }
+
+    private BigDecimal calculateRoundedInterest(double balance, String planType, int days) {
         double annualRate = InterestPlanPolicy.annualRateFor(planType, days);
+        if (annualRate == 0) {
+            return BigDecimal.ZERO;
+        }
         double interest = balance * annualRate / 12;
         return new BigDecimal(interest).setScale(2, RoundingMode.HALF_UP);
     }

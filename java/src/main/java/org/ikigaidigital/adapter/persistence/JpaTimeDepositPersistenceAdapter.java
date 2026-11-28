@@ -7,6 +7,7 @@ import org.ikigaidigital.application.WithdrawalView;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 @Component
 class JpaTimeDepositPersistenceAdapter implements TimeDepositPersistence {
@@ -36,10 +37,8 @@ class JpaTimeDepositPersistenceAdapter implements TimeDepositPersistence {
     }
 
     @Override
-    public void updateBalances(List<TimeDepositBalance> deposits) {
-        for (TimeDepositBalance deposit : deposits) {
-            repository.updateBalance(deposit.id(), deposit.balance());
-        }
+    public void updateBalance(int id, BigDecimal balance) {
+        repository.getReferenceById(id).setBalance(balance);
     }
 
     private static TimeDepositView toView(TimeDepositEntity entity) {
