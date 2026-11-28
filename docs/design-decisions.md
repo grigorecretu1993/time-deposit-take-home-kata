@@ -38,6 +38,8 @@ Flyway owns the schema; Hibernate runs with `ddl-auto=validate`. IDs are supplie
 
 ## Transactions and concurrency
 
+Zero rounded interest produces no balance write. The application filters those candidates using the shared calculator result without another database read. The early-day policy guard is retained to preserve legacy null-plan behavior through day 30. Non-finite balances are outside the supported financial domain; ineligible non-finite inputs are not guaranteed compatible with the original implementation.
+
 Retrieval uses one read-only transaction. Balance update uses one read/write transaction covering selection, calculation, and every balance write. It selects all current deposit rows in ID order with `PESSIMISTIC_WRITE`, so simultaneous update requests serialize instead of reading the same starting balances and losing one cycle. Each successful request compounds exactly once. Rows committed after a request's lock-select are outside that request's snapshot and will participate in a later cycle.
 
 The implementation issues one update statement per deposit. That is deliberately simple for the kata-sized dataset and makes the all-or-nothing transaction evident. A production requirement involving millions of deposits would need agreed batching, period tracking, and restart semantics rather than speculative infrastructure here.

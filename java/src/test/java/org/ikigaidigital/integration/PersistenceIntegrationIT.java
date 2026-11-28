@@ -257,6 +257,22 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
         assertThat(balance(1)).isEqualByComparingTo("1001.66");
     }
 
+    @Test
+    void zeroInterestDoesNotRewriteStoredRows() {
+        insertDeposit(1, "basic", 30, "100000000000000.01");
+        insertDeposit(2, "unknown", 100, "100.00");
+        insertDeposit(3, "basic", 31, "0.00");
+        insertDeposit(4, "basic", 31, "0.01");
+        List<String> before = jdbc.queryForList(
+                "SELECT xmin::text || ':' || balance FROM time_deposits ORDER BY id", String.class);
+
+        service.updateAllBalances();
+
+        assertThat(jdbc.queryForList(
+                "SELECT xmin::text || ':' || balance FROM time_deposits ORDER BY id", String.class))
+                .containsExactlyElementsOf(before);
+    }
+
     private void insertDeposit(int id, String planType, int days, String balance) {
         jdbc.update("""
                 INSERT INTO time_deposits (id, plan_type, days, balance)

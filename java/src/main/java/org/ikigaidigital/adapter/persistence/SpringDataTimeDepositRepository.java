@@ -26,5 +26,5 @@ interface SpringDataTimeDepositRepository extends JpaRepository<TimeDepositEntit
 
     @Modifying
     @Query("update TimeDepositEntity deposit set deposit.balance = :balance where deposit.id = :id")
-    int updateBalance(@Param("id") int id, @Param("balance") BigDecimal balance);
+    void updateBalance(@Param("id") int id, @Param("balance") BigDecimal balance);
 }

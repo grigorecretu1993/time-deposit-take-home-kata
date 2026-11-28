@@ -1,5 +1,11 @@
 # Verification record
 
+## Principal review follow-up
+
+The subsequent review ran ` .\mvnw.cmd -f java\pom.xml clean verify ` successfully: 25 unit/characterization invocations and 15 PostgreSQL/HTTP tests, zero failures/errors/skips, in 24.183 seconds. A temporary mutation persisting original rather than calculated balances failed two application tests; it was restored before this clean run. The additional PostgreSQL test compares row versions to prove that ineligible, unknown, zero-principal and rounded-zero-interest deposits are not rewritten.
+
+The packaged application was started with `java -jar java/target/time-deposit-kata-1.0-SNAPSHOT.jar` against a fresh Compose project. Demo GET/POST/GET produced the documented six balances, POST 204, unchanged withdrawal JSON, exactly the two OpenAPI paths, and Swagger 200 after redirect. The application and project container were stopped. A separate read-only Codex reviewer checked the numerical boundary, fake persistence immutability, policy guard and HTTP assertions. No new clean checkout run was performed in this follow-up; the earlier clean-worktree result below applies to its named commit.
+
 ## Baseline
 
 - Original SHA: `c4ea3585e7dd0d4d902268cae83569ca512571b4`.

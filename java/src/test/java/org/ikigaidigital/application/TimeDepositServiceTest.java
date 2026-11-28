@@ -38,7 +38,7 @@ class TimeDepositServiceTest {
         service.updateAllBalances();
 
         assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
-                .containsExactly(new BigDecimal("1000.83"), new BigDecimal("2000.00"));
+                .containsExactly(new BigDecimal("1000.83"));
         assertThat(persistence.findForUpdateCalls).isOne();
         assertThat(persistence.updateCalls).isOne();
     }
@@ -58,8 +58,7 @@ class TimeDepositServiceTest {
 
         assertThat(persistence.persisted).extracting(TimeDepositBalance::balance)
                 .containsExactly(
-                        new BigDecimal("1000833333333333.34"),
-                        new BigDecimal("1000000000000000.01"));
+                        new BigDecimal("1000833333333333.34"));
     }
 
     private static final class InMemoryPersistence implements TimeDepositPersistence {

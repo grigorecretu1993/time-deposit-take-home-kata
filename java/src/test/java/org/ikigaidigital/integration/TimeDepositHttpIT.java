@@ -55,6 +55,11 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
                 VALUES (1, 1, 25.50, DATE '2026-11-15')
                 """);
 
+        JsonNode before = objectMapper.readTree(http.getForObject(apiUrl(), String.class));
+        assertThat(before).hasSize(6);
+        for (JsonNode deposit : before) {
+            assertThat(deposit.get("balance").decimalValue()).isEqualByComparingTo("1000.00");
+        }
         ResponseEntity<Void> update = http.postForEntity(
                 apiUrl() + "/update-balances", null, Void.class);
         ResponseEntity<String> get = http.getForEntity(apiUrl(), String.class);
@@ -64,6 +69,15 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
         assertThat(update.getBody()).isNull();
         assertThat(get.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(deposits).hasSize(6);
+        for (int i = 0; i < deposits.size(); i++) {
+            assertThat(deposits.get(i).get("id").intValue()).isEqualTo(i + 1);
+            assertThat(deposits.get(i).get("planType")).isEqualTo(before.get(i).get("planType"));
+            assertThat(deposits.get(i).get("days")).isEqualTo(before.get(i).get("days"));
+            assertThat(deposits.get(i).get("withdrawals")).isEqualTo(before.get(i).get("withdrawals"));
+            if (i > 0) {
+                assertThat(deposits.get(i).get("withdrawals")).isEmpty();
+            }
+        }
         assertThat(fieldNames(deposits.get(0)))
                 .containsExactlyInAnyOrder("id", "planType", "balance", "days", "withdrawals");
         assertThat(deposits.get(0).get("balance").decimalValue())
@@ -79,6 +93,7 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
         assertThat(deposits.get(5).get("balance").decimalValue())
                 .isEqualByComparingTo("1004.17");
         JsonNode withdrawal = deposits.get(0).get("withdrawals").get(0);
+        assertThat(withdrawal.get("id").intValue()).isEqualTo(1);
         assertThat(withdrawal.get("timeDepositId").intValue()).isEqualTo(1);
         assertThat(withdrawal.get("amount").decimalValue()).isEqualByComparingTo("25.50");
         assertThat(withdrawal.get("date").asText()).isEqualTo("2026-11-15");
@@ -119,8 +134,11 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
                 .get("application/json");
         assertThat(responseMediaType.has("example") || responseMediaType.has("examples")).isTrue();
         assertThat(updateOperation.has("requestBody")).isFalse();
-        assertThat(updateOperation.get("description").asText())
-                .contains("Each successful invocation is a separate cycle");
+        assertThat(responseMediaType.path("schema").path("type").asText()).isEqualTo("array");
+        assertThat(schemas.path("TimeDepositResponse").path("properties").path("balance")
+                .path("type").asText()).isEqualTo("number");
+        assertThat(schemas.path("WithdrawalResponse").path("properties").path("date")
+                .path("format").asText()).isEqualTo("date");
     }
 
     @Test

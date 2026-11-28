@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 BEGIN;
 
 DELETE FROM withdrawals WHERE time_deposit_id BETWEEN 1 AND 6;

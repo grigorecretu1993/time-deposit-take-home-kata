@@ -4,6 +4,8 @@ This solution uses the OpenAI Codex GPT-5-based coding agent inside IntelliJ IDE
 
 ## Configuration and guardrails
 
+The subsequent principal review used the session-disclosed `gpt-6-astra` model, including a separate read-only review context. This identifies that review's configuration rather than changing the historical model description above.
+
 `AGENTS.md` is the repository-specific instruction set. Its key gates are compatibility characterization before refactoring, exact preservation of the legacy floating-point calculation, inward architectural dependencies, exactly two business endpoints, real PostgreSQL integration tests, and removal of unused or speculative code.
 
 The workflow uses:
