@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -16,6 +17,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TimeDepositCalculatorTest {
 
     private final TimeDepositCalculator calculator = new TimeDepositCalculator();
+
+    @ParameterizedTest
+    @CsvSource({
+            "basic,31,0.01,0.01", "basic,31,-1000.00,-1000.83",
+            "basic,31,123.45,123.55", "Basic,31,1000.00,1000.00",
+            "basic,-2147483648,1000.00,1000.00", "basic,2147483647,1000.00,1000.83",
+            "student,2147483647,1000.00,1000.00",
+            "basic,30,99999999999999999.99,99999999999999999.99",
+            "basic,31,1000000000000000.01,1000833333333333.34"
+    })
+    void calculatesDecimalBalancesWithoutLosingPrincipal(
+            String plan, int days, BigDecimal principal, BigDecimal expected) {
+        assertThat(calculator.calculateBalance(principal, plan, days))
+                .isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void ineligibleNonFiniteBalancesRetainLegacyBehaviour() {
+        TimeDeposit infinite = new TimeDeposit(1, "basic", Double.POSITIVE_INFINITY, 30);
+        TimeDeposit nan = new TimeDeposit(2, "unknown", Double.NaN, 100);
+        calculator.updateBalance(List.of(infinite, nan));
+        assertThat(infinite.getBalance()).isEqualTo(Double.POSITIVE_INFINITY);
+        assertThat(nan.getBalance()).isNaN();
+    }
 
     @ParameterizedTest(name = "{0} plan at day {1} changes 1000.00 to {2}")
     @MethodSource("planBoundaries")
@@ -138,8 +163,8 @@ class TimeDepositCalculatorTest {
         List<TimeDeposit> actual = new ArrayList<>();
         List<TimeDeposit> expected = new ArrayList<>();
         String[] plans = {"basic", "student", "premium", "unknown", "Basic"};
-        int[] days = {0, 29, 30, 31, 45, 46, 365, 366, 1_000};
-        double[] balances = {0.00, 6.00, 18.00, 123.45, 1_234_567.00};
+        int[] days = {Integer.MIN_VALUE, 0, 29, 30, 31, 45, 46, 365, 366, Integer.MAX_VALUE};
+        double[] balances = {-1000.00, 0.00, 0.01, 6.00, 18.00, 123.45, 1_234_567.00};
         int id = 1;
 
         for (String plan : plans) {
