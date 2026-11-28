@@ -19,17 +19,21 @@
 
 ## Executed checks
 
-` .\mvnw.cmd -f java\pom.xml clean verify ` completed successfully against a newly created Testcontainers database:
+` .\mvnw.cmd -f java\pom.xml clean verify ` completed successfully against a newly created Testcontainers database after the final targeted review:
 
-- Unit/characterization invocations: 24.
-- PostgreSQL/HTTP integration tests: 11.
+- Unit/characterization invocations: 25.
+- PostgreSQL/HTTP integration tests: 14.
 - Failures: 0.
 - Errors: 0.
 - Skipped: 0.
 - Flyway: V1 validated and applied to an empty schema.
 - Hibernate: schema validation succeeded.
+- Main-worktree clean verification time: 34.401 seconds.
+- Detached clean-worktree verification of correction commit `fb4e6ca`: build success in 24.198 seconds with the same counts and no failures, errors, or skips. The temporary worktree was removed afterwards.
 
-The suite verifies all eligibility boundaries, exact legacy rounding traps, mixed and repeated calls, object identity, unchanged fields, schema types/nullability/foreign key, decimal and date round-trips, empty/multiple withdrawals, mixed updates, rollback on precision overflow, pessimistic lock conflict, empty database behaviour, HTTP GET/POST/GET, unchanged withdrawals, generated OpenAPI paths/operations, and Swagger UI availability.
+The suite verifies all eligibility boundaries, exact legacy rounding traps, mixed and repeated calls, object identity, unchanged fields, schema types/nullability/foreign key, decimal and date round-trips, empty/multiple withdrawals, exact preservation of large ineligible principals, legacy-rounded interest applied to an exact decimal principal, mixed updates, rollback on precision overflow, pessimistic lock conflict, serialized concurrent success, empty database behaviour, HTTP GET/POST/GET, unchanged withdrawals, generated OpenAPI paths/operations, and Swagger UI availability.
+
+The persistence precision defect was reproduced before correction with real PostgreSQL: `1000000000000000.01` became `1000000000000000.00`, and updating the ineligible maximum `99999999999999999.99` raised a numeric-overflow error. The targeted run reported 9 tests with 1 failure and 1 error. After retaining the decimal principal and sharing the calculator's rounded-interest method, both regressions and an eligible large-principal case pass. An interest-bearing result that exceeds `NUMERIC(19,2)` still fails and rolls back the complete update by design.
 
 Test-strength check actually executed: Student eligibility was temporarily mutated from `< 366` to `<= 366`. The boundary test failed at day 366 (`expected 1000.0`, `was 1002.5`). The mutation was restored and the complete suite passed.
 
@@ -44,7 +48,9 @@ Executed locally against the Compose PostgreSQL service after explicitly loading
 - Subsequent GET: `200`; balances were `1000.83`, `1000.00`, `1002.50`, `1000.00`, `1000.00`, and `1004.17` for IDs 1–6.
 - Withdrawal JSON before and after POST was identical; database integration tests independently assert amount/date preservation.
 - `/v3/api-docs`: `200`; paths were exactly `/api/time-deposits` (GET) and `/api/time-deposits/update-balances` (POST).
-- `/swagger-ui.html`: `200`.
+- `/swagger-ui.html`: direct response `302` to `/swagger-ui/index.html`; following the redirect returned `200`.
+
+The final smoke test repeated these observations after the precision correction. The direct POST returned `204`, the generated contract still contained only GET `/api/time-deposits` and POST `/api/time-deposits/update-balances`, and Flyway history contained only version `1`. Demo safety was also exercised by placing withdrawal ID `1` on unrelated deposit `99`; running the demo script left its deposit ID, `77.77` amount, and date unchanged.
 
 The exact temporary application process and Compose service were stopped afterwards. No volume or user data was deleted.
 
