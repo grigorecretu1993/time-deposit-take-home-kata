@@ -31,6 +31,7 @@ Observed results:
 - Flyway V1 validated and applied to an empty schema.
 - Hibernate schema validation succeeded.
 - Main-worktree execution time: 27.737 seconds.
+- A detached clean checkout of committed revision `3201e54` also completed `clean verify` successfully with the same 36/13 counts and no failures, errors, or skips; the temporary worktree was removed afterwards.
 
 The final suite has 18 production Java files / 429 physical lines and 8 test Java files / 680 physical lines. The three-file increase separates schema, persistence, and concurrency responsibilities; the 40-line increase provides a focused fixture and removes SQL from business scenarios. Direct dependencies remain eight. Two brittle, overlapping tests were removed: PostgreSQL `xmin` inspection and an exact Hibernate statement count. No-update commands are now asserted at the application port, while persisted behaviour, rollback, and real locking remain covered by PostgreSQL tests.
 
