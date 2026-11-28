@@ -15,14 +15,14 @@
 - Docker Engine/CLI: 29.7.2 / 29.7.2.
 - Docker Compose: 5.5.0.
 - Testcontainers: 1.21.4 (Spring Boot dependency management).
-- Test database observed: PostgreSQL 17.12 from `postgres:17-alpine`.
+- Test database observed: PostgreSQL 17.12 from the documented `postgres:17-alpine` image digest.
 
 ## Executed checks
 
 ` .\mvnw.cmd -f java\pom.xml clean verify ` completed successfully against a newly created Testcontainers database:
 
 - Unit/characterization invocations: 24.
-- PostgreSQL/HTTP integration tests: 10.
+- PostgreSQL/HTTP integration tests: 11.
 - Failures: 0.
 - Errors: 0.
 - Skipped: 0.
@@ -35,10 +35,10 @@ Test-strength check actually executed: Student eligibility was temporarily mutat
 
 ## Manual runtime smoke test
 
-Executed locally against the Compose PostgreSQL service with the `demo` profile:
+Executed locally against the Compose PostgreSQL service after explicitly loading the isolated demo SQL:
 
 - Compose configuration rendered successfully and PostgreSQL became healthy.
-- Application startup applied V1 plus the explicitly enabled demo migration.
+- Application startup applied/validated only production migration V1; the demo rows were not recorded in Flyway history.
 - Initial GET: `200`; six ordered deposits at `1000.00`, with two withdrawals on deposit 1 and empty arrays on the others.
 - POST: `204` with no body.
 - Subsequent GET: `200`; balances were `1000.83`, `1000.00`, `1002.50`, `1000.00`, `1000.00`, and `1004.17` for IDs 1–6.
@@ -47,3 +47,5 @@ Executed locally against the Compose PostgreSQL service with the `demo` profile:
 - `/swagger-ui.html`: `200`.
 
 The exact temporary application process and Compose service were stopped afterwards. No volume or user data was deleted.
+
+The exact README `spring-boot:run` command was also executed successfully and reached the OpenAPI endpoint before being stopped.

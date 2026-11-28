@@ -16,6 +16,10 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,6 +53,13 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
                   AND table_name = 'withdrawals'
                   AND constraint_type = 'FOREIGN KEY'
                 """, Integer.class);
+        Integer primaryKeys = jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.table_constraints
+                WHERE table_schema = 'public'
+                  AND table_name IN ('time_deposits', 'withdrawals')
+                  AND constraint_type = 'PRIMARY KEY'
+                """, Integer.class);
         Integer balancePrecision = jdbc.queryForObject("""
                 SELECT numeric_precision
                 FROM information_schema.columns
@@ -66,6 +77,14 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
                   AND table_name IN ('time_deposits', 'withdrawals')
                   AND is_nullable = 'YES'
                 """, Integer.class);
+        List<String> financialColumns = jdbc.queryForList("""
+                SELECT table_name || '.' || column_name || ':'
+                    || numeric_precision || ',' || numeric_scale
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND data_type = 'numeric'
+                ORDER BY table_name, column_name
+                """, String.class);
 
         assertThat(appliedMigration).isEqualTo(1);
         assertThat(columns).containsExactly(
@@ -78,9 +97,12 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
                 "withdrawals.amount:numeric",
                 "withdrawals.date:date");
         assertThat(foreignKeys).isOne();
+        assertThat(primaryKeys).isEqualTo(2);
         assertThat(balancePrecision).isEqualTo(19);
         assertThat(balanceScale).isEqualTo(2);
         assertThat(nullableBusinessColumns).isZero();
+        assertThat(financialColumns).containsExactly(
+                "time_deposits.balance:19,2", "withdrawals.amount:19,2");
         assertThatThrownBy(() -> insertWithdrawal(
                 99, 999, "1.00", LocalDate.of(2026, 11, 28)))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -178,6 +200,33 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
         assertThat(balance(1)).isEqualByComparingTo("1000.00");
     }
 
+    @Test
+    void simultaneousSuccessfulRequestsApplyTwoSerializedInterestCycles() throws Exception {
+        insertDeposit(1, "basic", 31, "1000.00");
+        ExecutorService requests = Executors.newFixedThreadPool(2);
+
+        try (Connection lockingConnection = dataSource.getConnection();
+             Statement lockingStatement = lockingConnection.createStatement()) {
+            lockingConnection.setAutoCommit(false);
+            try (ResultSet ignored = lockingStatement.executeQuery(
+                    "SELECT id FROM time_deposits WHERE id = 1 FOR UPDATE")) {
+                assertThat(ignored.next()).isTrue();
+            }
+
+            Future<?> first = requests.submit(service::updateAllBalances);
+            Future<?> second = requests.submit(service::updateAllBalances);
+            awaitBlockedUpdateRequests(2);
+            lockingConnection.rollback();
+
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+        } finally {
+            requests.shutdownNow();
+        }
+
+        assertThat(balance(1)).isEqualByComparingTo("1001.66");
+    }
+
     private void insertDeposit(int id, String planType, int days, String balance) {
         jdbc.update("""
                 INSERT INTO time_deposits (id, plan_type, days, balance)
@@ -195,5 +244,24 @@ class PersistenceIntegrationIT extends AbstractPostgresIT {
     private BigDecimal balance(int id) {
         return jdbc.queryForObject(
                 "SELECT balance FROM time_deposits WHERE id = ?", BigDecimal.class, id);
+    }
+
+    private void awaitBlockedUpdateRequests(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            Integer waiting = jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM pg_stat_activity
+                    WHERE datname = current_database()
+                      AND pid <> pg_backend_pid()
+                      AND wait_event_type = 'Lock'
+                      AND query LIKE '%time_deposits%'
+                    """, Integer.class);
+            if (waiting != null && waiting >= expected) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Concurrent update requests did not reach the database lock");
     }
 }

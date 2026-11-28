@@ -1,6 +1,6 @@
 # XA Bank Time Deposit — Java solution
 
-This repository contains a Java 17 Spring Boot solution to the Ikigai Digital refactoring kata. It preserves the original public domain API and its exact floating-point behaviour while adding the two requested PostgreSQL-backed operations, generated OpenAPI documentation, and real-database integration coverage.
+This repository contains a Java 17 Spring Boot solution to the Ikigai Digital refactoring kata. It preserves the original public domain API and its exact floating-point behaviour for valid finite balances while adding the two requested PostgreSQL-backed operations, generated OpenAPI documentation, and real-database integration coverage.
 
 ## Reviewer quick start
 
@@ -8,14 +8,26 @@ Prerequisites: Java 17 or newer and Docker with Docker Compose. A local Maven in
 
 ```powershell
 # From the repository root
-docker compose up -d postgres
+docker compose up -d --wait postgres
 .\mvnw.cmd -f java\pom.xml clean verify
-.\mvnw.cmd -f java\pom.xml spring-boot:run "-Dspring-boot.run.profiles=demo"
+.\mvnw.cmd -f java\pom.xml spring-boot:run
 ```
 
-On macOS/Linux, replace `.\mvnw.cmd` with `./mvnw` and `java\pom.xml` with `java/pom.xml`.
+After the application reports that it has started, load/reset the demo from a second PowerShell terminal:
 
-The `demo` profile applies six review-only rows after the production schema migration. Without that profile, the application never inserts business data. Open [Swagger UI](http://localhost:8080/swagger-ui.html) to invoke both operations, or retrieve the generated contract from [OpenAPI JSON](http://localhost:8080/v3/api-docs).
+```powershell
+$demoSql = Get-Content java\src\main\resources\db\demo\demo-data.sql -Raw
+$demoSql | docker compose exec -T postgres psql -U time_deposits -d time_deposits
+```
+
+On macOS/Linux, replace `.\mvnw.cmd` with `./mvnw`, use `java/pom.xml`, and run this equivalent demo command from the second terminal:
+
+```bash
+docker compose exec -T postgres psql -U time_deposits -d time_deposits \
+  < java/src/main/resources/db/demo/demo-data.sql
+```
+
+The explicit demo script resets only IDs 1–6 and their demo withdrawals, so rerun it before repeating the walkthrough. Production startup never inserts business data, and demo rows never enter Flyway's schema history. Open [Swagger UI](http://localhost:8080/swagger-ui.html) to invoke both operations, or retrieve the generated contract from [OpenAPI JSON](http://localhost:8080/v3/api-docs).
 
 When finished, stop only the project service (the named volume deliberately remains intact):
 

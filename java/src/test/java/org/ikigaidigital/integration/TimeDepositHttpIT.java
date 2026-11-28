@@ -108,6 +108,19 @@ class TimeDepositHttpIT extends AbstractPostgresIT {
                 .isTrue();
         assertThat(paths.get("/api/time-deposits/update-balances").get("post")
                 .get("responses").has("204")).isTrue();
+        JsonNode getOperation = paths.get("/api/time-deposits").get("get");
+        JsonNode updateOperation = paths.get("/api/time-deposits/update-balances").get("post");
+        JsonNode schemas = document.get("components").get("schemas");
+        assertThat(fieldNames(schemas.get("TimeDepositResponse").get("properties")))
+                .containsExactlyInAnyOrder("id", "planType", "balance", "days", "withdrawals");
+        assertThat(fieldNames(schemas.get("WithdrawalResponse").get("properties")))
+                .containsExactlyInAnyOrder("id", "timeDepositId", "amount", "date");
+        JsonNode responseMediaType = getOperation.get("responses").get("200").get("content")
+                .get("application/json");
+        assertThat(responseMediaType.has("example") || responseMediaType.has("examples")).isTrue();
+        assertThat(updateOperation.has("requestBody")).isFalse();
+        assertThat(updateOperation.get("description").asText())
+                .contains("Each successful invocation is a separate cycle");
     }
 
     @Test
