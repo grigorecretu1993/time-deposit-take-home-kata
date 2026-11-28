@@ -1,75 +1,73 @@
 # Verification record
 
-## Architecture refactor from 5146604
-
-Detached clean-worktree verification of committed revision `3ca6643` also passed: 35 unit and 15 integration invocations, zero failures/errors/skips, in 27.460 seconds. The temporary worktree was removed after execution.
-
-Baseline clean verification passed with 25 unit and 15 integration invocations. After refactoring, ` .\mvnw.cmd -f java\pom.xml clean verify ` passed in 24.113 seconds: 35 unit/characterization and 15 PostgreSQL/HTTP tests, zero failures/errors/skips. The managed-state test observes one locked select plus one changed-row update; rollback, no-write and concurrent compounding tests also pass.
-
-Temporary mutations actually executed and rejected by tests: allowing day 30 interest; replacing `new BigDecimal(double)` with `valueOf`; converting the exact principal through double; removing pessimistic locking. The last produced 1000.83 instead of 1001.66 after two concurrent calls. All mutations were restored before clean verification.
-
-Started the packaged JAR against a fresh `time-deposit-refactor` Compose project, loaded demo SQL, and executed GET/POST/GET. Observed six initial 1000.00 balances, POST 204, final balances 1000.83/1000.00/1002.50/1000.00/1000.00/1004.17, identical withdrawal JSON, exactly the two OpenAPI paths, and Swagger 200 after redirect. Application and project container were stopped without removing the volume.
-
-A separate read-only review checked the final production boundaries and found no material defect. Measurements count Java source files and nonblank source lines: production 18/432 before and 18/429 after; tests 5/679 before and 5/640 after. Direct Maven dependencies remain eight. Retrieval retains two mapping stages (entity to read view to HTTP DTO); updates retain one snapshot mapping and remove the intermediate updated-record mapping.
-
-## Principal review follow-up
-
-The subsequent review ran ` .\mvnw.cmd -f java\pom.xml clean verify ` successfully: 25 unit/characterization invocations and 15 PostgreSQL/HTTP tests, zero failures/errors/skips, in 24.183 seconds. A temporary mutation persisting original rather than calculated balances failed two application tests; it was restored before this clean run. The additional PostgreSQL test compares row versions to prove that ineligible, unknown, zero-principal and rounded-zero-interest deposits are not rewritten.
-
-The packaged application was started with `java -jar java/target/time-deposit-kata-1.0-SNAPSHOT.jar` against a fresh Compose project. Demo GET/POST/GET produced the documented six balances, POST 204, unchanged withdrawal JSON, exactly the two OpenAPI paths, and Swagger 200 after redirect. The application and project container were stopped. A separate read-only Codex reviewer checked the numerical boundary, fake persistence immutability, policy guard and HTTP assertions. No new clean checkout run was performed in this follow-up; the earlier clean-worktree result below applies to its named commit.
-
 ## Baseline
 
-- Original SHA: `c4ea3585e7dd0d4d902268cae83569ca512571b4`.
-- Branch/remote: `main`, `origin` = `https://github.com/grigorecretu1993/time-deposit-take-home-kata.git`.
-- Original Java command: Maven 3.9.11 downloaded to a temporary directory because `mvn` was not installed on `PATH`.
-- Original result: 1 test, 0 failures/errors/skips, build success. The test was vacuous: it executed the calculator and asserted only `1 == 1`, so this was not evidence of business correctness.
+- Original upstream SHA: `c4ea3585e7dd0d4d902268cae83569ca512571b4`.
+- Personal fork: `https://github.com/grigorecretu1993/time-deposit-take-home-kata.git`.
+- The original Java build passed one test with no failures, errors, or skips. That test asserted only `1 == 1`; it was not evidence that the calculator was correct.
+- Before this maintainability pass, revision `f4fcf5479bcb92c37727a5bc755eac4e53d3af00` passed 35 unit/characterization and 15 PostgreSQL/HTTP invocations. Production contained 18 Java files and 429 physical lines; tests contained 5 Java files and 640 physical lines. The POM declared eight direct dependencies.
 
-## Environment used
+## Final automated verification
 
-- OS: Windows 11.
-- Runtime JDK: Amazon Corretto 21.0.12.1; Maven compiles with `--release 17`.
-- Maven Wrapper: 3.9.11.
-- Docker Engine/CLI: 29.7.2 / 29.7.2.
-- Docker Compose: 5.5.0.
-- Testcontainers: 1.21.4 (Spring Boot dependency management).
-- Test database observed: PostgreSQL 17.12 from the documented `postgres:17-alpine` image digest.
+Environment used on Windows 11:
 
-## Executed checks
+- Amazon Corretto 21.0.12.1; Maven compiles with `--release 17`.
+- Maven Wrapper 3.9.11.
+- Docker Engine and CLI 29.7.2; Docker Compose 5.5.0.
+- Testcontainers 1.21.4.
+- PostgreSQL 17.12 from the pinned `postgres:17-alpine` image.
 
-` .\mvnw.cmd -f java\pom.xml clean verify ` completed successfully against a newly created Testcontainers database after the final targeted review:
+The command below completed successfully against a fresh Testcontainers database:
 
-- Unit/characterization invocations: 25.
-- PostgreSQL/HTTP integration tests: 14.
-- Failures: 0.
-- Errors: 0.
-- Skipped: 0.
-- Flyway: V1 validated and applied to an empty schema.
-- Hibernate: schema validation succeeded.
-- Main-worktree clean verification time: 34.401 seconds.
-- Detached clean-worktree verification of correction commit `fb4e6ca`: build success in 24.198 seconds with the same counts and no failures, errors, or skips. The temporary worktree was removed afterwards.
+```powershell
+.\mvnw.cmd -f java\pom.xml clean verify
+```
 
-The suite verifies all eligibility boundaries, exact legacy rounding traps, mixed and repeated calls, object identity, unchanged fields, schema types/nullability/foreign key, decimal and date round-trips, empty/multiple withdrawals, exact preservation of large ineligible principals, legacy-rounded interest applied to an exact decimal principal, mixed updates, rollback on precision overflow, pessimistic lock conflict, serialized concurrent success, empty database behaviour, HTTP GET/POST/GET, unchanged withdrawals, generated OpenAPI paths/operations, and Swagger UI availability.
+Observed results:
 
-The persistence precision defect was reproduced before correction with real PostgreSQL: `1000000000000000.01` became `1000000000000000.00`, and updating the ineligible maximum `99999999999999999.99` raised a numeric-overflow error. The targeted run reported 9 tests with 1 failure and 1 error. After retaining the decimal principal and sharing the calculator's rounded-interest method, both regressions and an eligible large-principal case pass. An interest-bearing result that exceeds `NUMERIC(19,2)` still fails and rolls back the complete update by design.
+- 36 unit/characterization invocations.
+- 13 PostgreSQL/HTTP integration invocations.
+- Zero failures, errors, or skipped tests.
+- Flyway V1 validated and applied to an empty schema.
+- Hibernate schema validation succeeded.
+- Main-worktree execution time: 27.737 seconds.
 
-Test-strength check actually executed: Student eligibility was temporarily mutated from `< 366` to `<= 366`. The boundary test failed at day 366 (`expected 1000.0`, `was 1002.5`). The mutation was restored and the complete suite passed.
+The final suite has 18 production Java files / 429 physical lines and 8 test Java files / 680 physical lines. The three-file increase separates schema, persistence, and concurrency responsibilities; the 40-line increase provides a focused fixture and removes SQL from business scenarios. Direct dependencies remain eight. Two brittle, overlapping tests were removed: PostgreSQL `xmin` inspection and an exact Hibernate statement count. No-update commands are now asserted at the application port, while persisted behaviour, rollback, and real locking remain covered by PostgreSQL tests.
 
-## Manual runtime smoke test
+The suite covers calculator boundaries and legacy arithmetic; identity and unchanged fields; exact decimal principal preservation; repeated compounding; schema types, nullability, keys, dates, and amounts; deposits with zero or multiple withdrawals; deterministic retrieval; precision overflow and transaction rollback; serialized concurrent requests; complete GET/POST/GET responses; exactly two OpenAPI operations; and Swagger availability.
 
-Executed locally against the Compose PostgreSQL service after explicitly loading the isolated demo SQL:
+`mvn dependency:analyze` completed successfully. It reported the expected false positives caused by Spring Boot starter aggregation (starter dependencies labelled unused and their transitive APIs labelled undeclared); no direct dependency was added or removed on that basis.
 
-- Compose configuration rendered successfully and PostgreSQL became healthy.
-- Application startup applied/validated only production migration V1; the demo rows were not recorded in Flyway history.
-- Initial GET: `200`; six ordered deposits at `1000.00`, with two withdrawals on deposit 1 and empty arrays on the others.
-- POST: `204` with no body.
-- Subsequent GET: `200`; balances were `1000.83`, `1000.00`, `1002.50`, `1000.00`, `1000.00`, and `1004.17` for IDs 1–6.
-- Withdrawal JSON before and after POST was identical; database integration tests independently assert amount/date preservation.
-- `/v3/api-docs`: `200`; paths were exactly `/api/time-deposits` (GET) and `/api/time-deposits/update-balances` (POST).
-- `/swagger-ui.html`: direct response `302` to `/swagger-ui/index.html`; following the redirect returned `200`.
+## Targeted regression and mutation evidence
 
-The final smoke test repeated these observations after the precision correction. The direct POST returned `204`, the generated contract still contained only GET `/api/time-deposits` and POST `/api/time-deposits/update-balances`, and Flyway history contained only version `1`. Demo safety was also exercised by placing withdrawal ID `1` on unrelated deposit `99`; running the demo script left its deposit ID, `77.77` amount, and date unchanged.
+The persistence precision defect was reproduced before correction with real PostgreSQL: an ineligible `1000000000000000.01` principal became `1000000000000000.00`, while the maximum `NUMERIC(19,2)` principal overflowed despite being ineligible. The current implementation preserves the exact decimal principal, applies the calculator's shared legacy-rounded interest, and rolls back the entire transaction when an eligible result exceeds the column precision.
 
-The exact temporary application process and Compose service were stopped afterwards. No volume or user data was deleted.
+Useful temporary mutations actually executed and then restored include:
 
-The exact README `spring-boot:run` command was also executed successfully and reached the OpenAPI endpoint before being stopped.
+- Allowing Basic interest on day 30: the boundary characterization failed.
+- Extending Student eligibility through day 366: the boundary characterization failed.
+- Replacing `new BigDecimal(double)` with `BigDecimal.valueOf(double)`: rounding compatibility tests failed.
+- Converting the exact persisted principal through `double`: precision tests failed.
+- Removing pessimistic locking: the concurrency test observed one cycle (`1000.83`) instead of two (`1001.66`).
+- Persisting update identifiers as `id + 1`: two application tests failed with the exact unexpected update commands.
+
+No mutation remains in the source tree.
+
+## Runtime and demo verification
+
+The packaged JAR was started against a task-specific Compose PostgreSQL service and the documented demo script was loaded. Actual observations:
+
+- Initial GET: `200`, six ordered deposits, all balances `1000.00`, two withdrawals on deposit 1, and empty withdrawal arrays elsewhere.
+- POST: `204` with an empty body.
+- Subsequent GET: `200`, balances `1000.83`, `1000.00`, `1002.50`, `1000.00`, `1000.00`, and `1004.17` for IDs 1–6.
+- Withdrawal JSON was identical before and after the update.
+- `/v3/api-docs`: `200`, with only `/api/time-deposits` and `/api/time-deposits/update-balances`.
+- `/swagger-ui.html`: `200` after redirect handling.
+
+Demo rollback safety was exercised by assigning withdrawal ID 1 to unrelated deposit 99 before loading the script. `psql` exited with code 3 on the duplicate key, and the unrelated row remained exactly `99:1:77.77:2026-11-28`; no demo rows were partially committed.
+
+The application and task-specific container were stopped afterwards. The named volume was not deleted.
+
+## Remaining numerical limitation
+
+Interest is deliberately calculated with the legacy `double` expression and `new BigDecimal(double)` rounding order. This preserves compatibility but retains the legacy approximation when calculating interest on very large principals. The rounded interest is added to the original decimal principal, so zero interest and unchanged deposits do not lose stored precision. An interest-bearing result outside `NUMERIC(19,2)` fails and rolls back atomically.
